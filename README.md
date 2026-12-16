@@ -18,6 +18,16 @@ The script downloads and verifies TinyGo 0.45.0 on first use. It produces
 [main.go](main.go) sets the Plasma pins and drives the strip using PIO and DMA.
 [comet.go](comet.go) renders the animation. No external Go modules are required.
 
+Run the animation tests on the host without connecting the board:
+
+```sh
+go test comet.go comet_test.go
+go vet comet.go comet_test.go
+```
+
+The explicit file list excludes `main.go`, which uses TinyGo's hardware packages.
+The tests cover colour packing, brightness and a complete animation repeat cycle.
+
 ## Wire
 
 Disconnect power first. The strips are labelled RGBW but use **24-bit GRB**.
