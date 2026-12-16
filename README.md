@@ -22,13 +22,13 @@ run from a single TinyGo firmware image on the Pimoroni Plasma 2040.
 | Press **A** | Previous effect, wrapping from Comet to Bouncing balls |
 | Press **B** | Next effect, wrapping from Bouncing balls to Comet |
 
-Each selection starts at frame zero. Holding a button keeps the selected effect
-playing. Release both buttons before pressing again. Pressing both together
-leaves the selection unchanged.
+Each press switches effects once, even if you hold the button. The new effect
+starts from the beginning. Release both buttons before pressing again.
+Pressing both together leaves the selection unchanged.
 
 ## Effects
 
-The list follows the order of the **B** button. Each link opens the effect's source.
+Press **B** to move down this list. Select an effect name to view its source.
 
 | Effect | What you see |
 | --- | --- |
@@ -52,13 +52,13 @@ The list follows the order of the **B** button. Each link opens the effect's sou
 | [Neon LED strip][strip] | 2 | 1 metre each, 96 RGB LEDs per strip, silicone diffuser |
 | USB-C data cable | 1 | For programming and power |
 
-The two strips join end to end to form one **192-pixel strip**. Pimoroni now lists
-the [Plasma 2040 as retired][plasma]; its product page is linked here for reference.
+The two strips join end to end to form one **192-pixel strip**. Pimoroni has
+retired the [Plasma 2040][plasma].
 
 ## Wiring
 
-Disconnect power before connecting the strips. Wire the first strip's **input**
-end to the Plasma's screw terminals:
+Disconnect power before wiring the strips. Connect the **input** end of the
+first strip to the Plasma's screw terminals as shown below.
 
 | Plasma terminal | Strip connection | Wire on the linked strip |
 | --- | --- | --- |
@@ -71,51 +71,56 @@ Connect the first strip's `DOUT` to the second strip's `DIN`, with `+5V` and `GN
 connected through. Follow the data arrows from the board towards the far end.
 These strips use **24-bit GRB** data, even if their labels say RGBW.
 
-> **Power:** The [Plasma's USB input][plasma] supports up to 3 A; a computer USB
-> port may supply less. The [strip specification][strip] is 15 W per metre at 5 V,
-> or 6 A for both metres. Avoid full-strip white. The firmware has no current limiter.
+> **Power limit** — The [Plasma's USB input][plasma] supports up to 3 A. A computer
+> USB port may supply less. The [strips are rated at 15 W per metre at 5 V][strip],
+> equivalent to 6 A for both metres at rated power. Avoid full-strip white.
+> The firmware has no current limiter.
 
 ## Build and flash
 
 ### 1. Build the firmware
 
-The build script supports **x86-64 Linux**. Install **Go 1.26 or 1.27**, `curl`,
-`tar` and `sha256sum`, then run from the repository directory:
+On **x86-64 Linux**, install **Go 1.26 or 1.27**, `curl`, `tar` and `sha256sum`.
+Run the [build script](build.sh) from the repository root.
 
 ```sh
 ./build.sh
 ```
 
-On first use, the script downloads and verifies **TinyGo 0.45.0**. The firmware
-is written to **`build/leds-smooth.uf2`**.
+The first build downloads and verifies **TinyGo 0.45.0**. Later builds reuse
+the cached compiler. When the script prints `Built build/plasma2040.uf2`,
+the file is ready to flash. It contains all eleven effects.
 
 ### 2. Copy it to the board
 
 1. Connect the Plasma with a USB-C data cable.
 2. Hold **BOOT**, tap **RESET**, then release **BOOT**.
-3. Open the **RPI-RP2** drive and copy `build/leds-smooth.uf2` onto it.
-
-The board reboots automatically and the drive disappears. The comet starts
-straight away and the onboard LED blinks dim red once per second.
+3. Open the **RPI-RP2** drive and copy **`build/plasma2040.uf2`** onto it.
+   This replaces the firmware on the board.
 
 <details>
 <summary>Copy from a Linux terminal</summary>
 
-Find the drive's mount point:
+After opening **RPI-RP2**, find its mount point.
 
 ```sh
 lsblk -o NAME,LABEL,MOUNTPOINTS
 ```
 
-For a drive mounted under `/run/media/$USER`, copy from the repository directory:
+If the mount point is `/run/media/$USER/RPI-RP2`, run this from the repository
+root. Otherwise, replace the destination with the path shown by `lsblk`.
 
 ```sh
-cp build/leds-smooth.uf2 "/run/media/$USER/RPI-RP2/"
+cp build/plasma2040.uf2 "/run/media/$USER/RPI-RP2/"
 ```
 
-Use the mount point shown by `lsblk` if yours differs.
-
 </details>
+
+### 3. Check the board
+
+The drive disappears as the board reboots. Look for the rainbow comet and a
+dim red blink on the board once per second. Press **B** to switch to Rainbow,
+then **A** to return to Comet.
 
 ## Development
 
@@ -140,37 +145,37 @@ defines the strip and colour helpers. No external Go modules are required.
 
 2. Insert `{name: "Dot", draw: effects.Dot},` into the playlist in
    [player.go](player.go) where you want it to appear.
-3. Run the checks below, then [build and flash](#build-and-flash).
+3. Run the [checks](#checks), then [build and flash](#build-and-flash).
 
 Draw just one frame per call. The player supplies the frame number at a target
 of 120 frames per second. Use `rgb(red, green, blue)` for individual colours or
-`grb(phase, level)` for the comet's colour cycle. Leave untouched pixels dark.
+`grb(phase, level)` for the comet's colour cycle. Pixels you skip stay dark.
 Keep full-strip effects dim and avoid allocations, sleeps and hardware access
 inside effects. The firmware builds with garbage collection disabled.
 
 ### Checks
 
-Run the tests and Go checks without connecting the board.
+Run these checks from the repository root without connecting the board.
+`GOWORK=off` isolates the project from any Go workspace in a parent directory.
 
 ```sh
 GOWORK=off go test ./...
 GOWORK=off go vet ./...
 ```
 
-Tests cover button presses, wraparound, clean restarts, animation and colour packing,
-including the comet's **307,200-frame repeat cycle**. The examples are tested with
-a combined brightness budget of 12 channel units per LED averaged over a frame.
-This is a software check only. `GOWORK=off` isolates the project from a parent
-directory's Go workspace.
+Tests cover button presses, wraparound, effect restarts, colour packing and
+the comet's **307,200-frame repeat cycle**. For the first 12 seconds of each
+effect, the tests check that the sum of red, green and blue averages at most
+12 per LED in each frame. This check does not measure or limit current.
 
-With golangci-lint v2 installed:
+If you have golangci-lint v2 installed, run the linter with Go 1.26.2.
 
 ```sh
 GOWORK=off GOTOOLCHAIN=go1.26.2 golangci-lint run ./...
 ```
 
-Host checks cover the animation code. Run `./build.sh` to compile the hardware
-code, then check the controls and strip output on the board.
+The host checks cover the player and effects. Run `./build.sh` to compile the
+hardware code, then [flash and check the board](#build-and-flash).
 
 [plasma]: https://shop.pimoroni.com/products/plasma-2040
 [strip]: https://shop.pimoroni.com/products/neon-like-rgb-led-strip-with-diffuser-neopixel-ws2812-sk6812-compatible
