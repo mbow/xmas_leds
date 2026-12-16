@@ -22,5 +22,5 @@ if [ ! -x "$TINYGOROOT/bin/tinygo" ]; then
 fi
 
 mkdir -p build
-"$TINYGOROOT/bin/tinygo" build -target=pico -scheduler=none -gc=none -size=short -o build/leds-smooth.uf2 .
-echo "Built build/leds-smooth.uf2"
+"$TINYGOROOT/bin/tinygo" build -target=pico -scheduler=none -gc=none -size=short -o build/plasma2040.uf2 .
+echo "Built build/plasma2040.uf2"
