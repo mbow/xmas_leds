@@ -38,19 +38,22 @@ func grb(phase, level int) uint32 {
 
 func animate() {
 	clear(pixels[:])
-	const roundTrip = 2 * len(pixels)
-	head := (position + unitsPerLED/2) / unitsPerLED
+	const (
+		roundTrip = 2 * len(pixels)
+		half      = unitsPerLED / 2
+		scale     = 2 * unitsPerLED * unitsPerLED
+	)
+	head := (position + half) / unitsPerLED
 	offset := position - head*unitsPerLED
 
 	// Quadratic B-spline weights keep the fade continuous between LEDs.
-	const scale = 2 * unitsPerLED * unitsPerLED
-	front := (unitsPerLED/2 - offset) * (unitsPerLED/2 - offset)
-	back := (unitsPerLED/2 + offset) * (unitsPerLED/2 + offset)
+	front := (half - offset) * (half - offset)
+	back := (half + offset) * (half + offset)
 	centre := scale - front - back
 	for i := range len(profile) - 2 {
 		level := (front*profile[i] + centre*profile[i+1] + back*profile[i+2] + scale/2) / scale
 		distance := max(0, (i-crestOffset)*unitsPerLED+offset)
-		lag := (distance*hueLagPerLED + unitsPerLED/2) / unitsPerLED
+		lag := (distance*hueLagPerLED + half) / unitsPerLED
 		phase := (hue + hueCycleFrames - lag) % hueCycleFrames
 
 		// Reflect each sample independently. At most two overlap, so

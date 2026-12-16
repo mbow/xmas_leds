@@ -18,12 +18,7 @@ func TestGRBColours(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := grb(tt.phase, 100); got != tt.want {
-				t.Fatalf(
-					"grb(%d, 100) = %#08x, want %#08x",
-					tt.phase,
-					got,
-					tt.want,
-				)
+				t.Fatalf("grb(%d, 100) = %#08x, want %#08x", tt.phase, got, tt.want)
 			}
 		})
 	}
@@ -31,16 +26,11 @@ func TestGRBColours(t *testing.T) {
 
 func TestGRBPreservesBrightness(t *testing.T) {
 	for level := range 116 {
-		for phase := range 1200 {
+		for phase := range hueCycleFrames {
 			pixel := grb(phase, level)
 			total := int(byte(pixel>>24)) + int(byte(pixel>>16)) + int(byte(pixel>>8))
 			if total != level || byte(pixel) != 0 {
-				t.Fatalf(
-					"grb(%d, %d) = %#08x: brightness or padding changed",
-					phase,
-					level,
-					pixel,
-				)
+				t.Fatalf("grb(%d, %d) = %#08x: brightness or padding changed", phase, level, pixel)
 			}
 		}
 	}
@@ -51,14 +41,14 @@ func TestAnimateCycle(t *testing.T) {
 	t.Cleanup(func() {
 		pixels, position, hue = savedPixels, savedPosition, savedHue
 	})
-	position, hue = 12*32, 0
+	position, hue = 12*unitsPerLED, 0
 	// Start with a dirty buffer to check that rendering clears old pixels.
 	for i := range pixels {
 		pixels[i] = 0xffffffff
 	}
 	// Position repeats every 12,288 frames; hue every 1,200.
 	// Exercise their full joint cycle, including both strip ends and the join.
-	var firstFrame [192]uint32
+	var firstFrame [len(pixels)]uint32
 	for frame := range 307_200 {
 		animate()
 		if frame == 0 {
@@ -68,12 +58,7 @@ func TestAnimateCycle(t *testing.T) {
 		for i, pixel := range pixels {
 			total := int(byte(pixel>>24)) + int(byte(pixel>>16)) + int(byte(pixel>>8))
 			if total > 230 || byte(pixel) != 0 {
-				t.Fatalf(
-					"frame %d, LED %d: invalid pixel %#08x",
-					frame,
-					i,
-					pixel,
-				)
+				t.Fatalf("frame %d, LED %d: invalid pixel %#08x", frame, i, pixel)
 			}
 			lit = lit || pixel != 0
 		}
@@ -81,7 +66,7 @@ func TestAnimateCycle(t *testing.T) {
 			t.Fatalf("frame %d: comet disappeared", frame)
 		}
 	}
-	if position != 12*32 || hue != 0 {
+	if position != 12*unitsPerLED || hue != 0 {
 		t.Fatalf("cycle did not repeat: position=%d, hue=%d", position, hue)
 	}
 	animate()

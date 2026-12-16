@@ -21,11 +21,10 @@ The script downloads and verifies TinyGo 0.45.0 on first use. It produces
 Run the animation tests on the host without connecting the board:
 
 ```sh
-go test comet.go comet_test.go
-go vet comet.go comet_test.go
+go test
+go vet
 ```
 
-The explicit file list excludes `main.go`, which uses TinyGo's hardware packages.
 The tests cover colour packing, brightness and a complete animation repeat cycle.
 
 ## Wire

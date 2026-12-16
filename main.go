@@ -1,3 +1,5 @@
+//go:build tinygo
+
 package main
 
 import (
@@ -28,7 +30,7 @@ func main() {
 		if !buttonB.Get() {
 			moving = false // Holding B also stops refresh.
 		} else {
-			if !moving && !buttonA.Get() {
+			if !buttonA.Get() {
 				moving = true
 			}
 			if moving {
