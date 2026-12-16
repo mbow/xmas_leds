@@ -1,0 +1,5 @@
+version: "2"
+
+# Check host-side animation code and tests. Build main.go with ./build.sh.
+linters:
+  default: standard

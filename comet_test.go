@@ -49,6 +49,8 @@ func TestAnimateCycle(t *testing.T) {
 	// Position repeats every 12,288 frames; hue every 1,200.
 	// Exercise their full joint cycle, including both strip ends and the join.
 	var firstFrame [len(pixels)]uint32
+	var visited [len(pixels)]bool
+	var coloursSeen uint32
 	for frame := range 307_200 {
 		animate()
 		if frame == 0 {
@@ -61,9 +63,21 @@ func TestAnimateCycle(t *testing.T) {
 				t.Fatalf("frame %d, LED %d: invalid pixel %#08x", frame, i, pixel)
 			}
 			lit = lit || pixel != 0
+			visited[i] = visited[i] || pixel != 0
+			coloursSeen |= pixel
 		}
 		if !lit {
 			t.Fatalf("frame %d: comet disappeared", frame)
+		}
+	}
+	for i, seen := range visited {
+		if !seen {
+			t.Fatalf("comet never reached LED %d", i)
+		}
+	}
+	for i, colour := range []string{"blue", "red", "green"} {
+		if byte(coloursSeen>>(8*(i+1))) == 0 {
+			t.Fatalf("%s never appeared during the cycle", colour)
 		}
 	}
 	if position != 12*unitsPerLED || hue != 0 {

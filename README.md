@@ -21,11 +21,19 @@ The script downloads and verifies TinyGo 0.45.0 on first use. It produces
 Run the animation tests on the host without connecting the board:
 
 ```sh
-go test
-go vet
+GOWORK=off go test ./...
+GOWORK=off go vet ./...
 ```
 
-The tests cover colour packing, brightness and a complete animation repeat cycle.
+`GOWORK=off` keeps a parent directory's Go workspace from affecting these checks.
+The tests cover colour packing, brightness, traversal of every LED, all three
+colour channels and a complete animation repeat cycle.
+
+With golangci-lint v2 installed, lint using the supported Go 1.26 toolchain:
+
+```sh
+GOWORK=off GOTOOLCHAIN=go1.26.2 golangci-lint run ./...
+```
 
 ## Wire
 
