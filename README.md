@@ -1,17 +1,48 @@
-# Rainbow comet for Plasma 2040
+# RGB strip effects for Plasma 2040
 
-A smooth, colour-changing comet that travels along two metres of neon-style LED
-strip and bounces at each end. Written in Go with TinyGo for the Pimoroni Plasma 2040.
+Start with a rainbow comet bouncing along two metres of neon-style LED strip.
+Press **B** for the next effect or **A** for the previous one. All eleven effects
+run from a single TinyGo firmware image on the Pimoroni Plasma 2040.
 
 <p align="center">
   <img src="rPIplasma2040.jpg" width="800" alt="Pimoroni Plasma 2040 connected to two coiled LED strips, with the diffused comet glowing blue and cyan.">
 </p>
 
 <p align="center">
-  <strong>192 LEDs</strong> · <strong>2 metres</strong> · <strong>120 fps target</strong> · <strong>10-second colour cycle</strong>
+  <strong>192 LEDs</strong> · <strong>2 metres</strong> · <strong>120 fps target</strong> · <strong>11 effects</strong>
 </p>
 
-[Hardware](#hardware) · [Wiring](#wiring) · [Build and flash](#build-and-flash) · [Controls](#controls) · [Development](#development)
+[Controls](#controls) · [Effects](#effects) · [Hardware](#hardware) · [Wiring](#wiring) · [Build and flash](#build-and-flash) · [Development](#development)
+
+## Controls
+
+| Action | Result |
+| --- | --- |
+| Power on or reset | Start the rainbow comet |
+| Press **A** | Previous effect, wrapping from Comet to Bouncing balls |
+| Press **B** | Next effect, wrapping from Bouncing balls to Comet |
+
+Each selection starts at frame zero. Holding a button keeps the selected effect
+playing. Release both buttons before pressing again. Pressing both together
+leaves the selection unchanged.
+
+## Effects
+
+The list follows the order of the **B** button. Each link opens the effect's source.
+
+| Effect | What you see |
+| --- | --- |
+| [Comet](effects/comet.go) | A tapered trail bounces at each end and cycles through the rainbow every ten seconds |
+| [Rainbow](effects/rainbow.go) | A full spectrum scrolls along the strip |
+| [Colour wipe](effects/wipe.go) | Each new colour paints over the last from one end to the other |
+| [Theatre chase](effects/chase.go) | Rows of warm marquee lights advance in three steps |
+| [Scanner](effects/scanner.go) | A red beam sweeps back and forth |
+| [Breathing](effects/breathing.go) | The whole strip gently brightens and dims in blue |
+| [Twinkle](effects/twinkle.go) | Warm and cool stars fade in and out at changing positions |
+| [Fire](effects/fire.go) | Orange flames flicker and fade away from the first LED |
+| [Ripple](effects/ripple.go) | Coloured waves spread out from the join between the strips |
+| [Candy cane](effects/candy_cane.go) | Red and white stripes scroll along the strip |
+| [Bouncing balls](effects/balls.go) | Red, green and blue lights bounce at different speeds and mix on contact |
 
 ## Hardware
 
@@ -65,7 +96,7 @@ is written to **`build/leds-smooth.uf2`**.
 3. Open the **RPI-RP2** drive and copy `build/leds-smooth.uf2` onto it.
 
 The board reboots automatically and the drive disappears. The comet starts
-straight away; the onboard LED blinks dim red once per second.
+straight away and the onboard LED blinks dim red once per second.
 
 <details>
 <summary>Copy from a Linux terminal</summary>
@@ -86,38 +117,51 @@ Use the mount point shown by `lsblk` if yours differs.
 
 </details>
 
-## Controls
-
-| Action | Result |
-| --- | --- |
-| Power on or reset | Start the comet |
-| Tap **B** | Pause movement and colour changes |
-| Hold **B** | Also stop sending updates; the LEDs retain their last frame |
-| Press **A** | Resume, once **B** is released |
-
 ## Development
 
-The firmware uses RP2040 PIO and DMA to send pixel data. TinyGo's `pico` target
-provides the boot code; the Go source sets up the Plasma's pins. No external Go
-modules are required.
+[main.go](main.go) handles the Plasma pins, status LED, frame timing and PIO/DMA
+output. [player.go](player.go) debounces the buttons, selects an effect and clears
+the shared pixel buffer before drawing each frame. [effects/strip.go](effects/strip.go)
+defines the strip and colour helpers. No external Go modules are required.
 
-| File | Purpose |
-| --- | --- |
-| [comet.go](comet.go) | Animation, colour blending and motion settings |
-| [main.go](main.go) | Buttons, status LED, timing and PIO/DMA output |
-| [comet_test.go](comet_test.go) | Colour, brightness and complete animation cycle checks |
-| [build.sh](build.sh) | Download the pinned TinyGo toolchain and build the UF2 |
+### Add an effect
 
-Run the tests and Go checks without connecting the board:
+1. Create a file in [effects/](effects/), for example `effects/dot.go`.
+
+   ```go
+   package effects
+
+   // Dot moves a green light one LED every six frames.
+   func Dot(pixels *Strip, frame uint32) {
+       index := (frame / 6) % uint32(len(pixels))
+       pixels[index] = rgb(0, 64, 0)
+   }
+   ```
+
+2. Insert `{name: "Dot", draw: effects.Dot},` into the playlist in
+   [player.go](player.go) where you want it to appear.
+3. Run the checks below, then [build and flash](#build-and-flash).
+
+Draw just one frame per call. The player supplies the frame number at a target
+of 120 frames per second. Use `rgb(red, green, blue)` for individual colours or
+`grb(phase, level)` for the comet's colour cycle. Leave untouched pixels dark.
+Keep full-strip effects dim and avoid allocations, sleeps and hardware access
+inside effects. The firmware builds with garbage collection disabled.
+
+### Checks
+
+Run the tests and Go checks without connecting the board.
 
 ```sh
 GOWORK=off go test ./...
 GOWORK=off go vet ./...
 ```
 
-The tests check colour packing, brightness, traversal of all 192 LEDs and the
-complete **307,200-frame repeat cycle**. `GOWORK=off` keeps a parent directory's
-Go workspace from affecting the checks.
+Tests cover button presses, wraparound, clean restarts, animation and colour packing,
+including the comet's **307,200-frame repeat cycle**. The examples are tested with
+a combined brightness budget of 12 channel units per LED averaged over a frame.
+This is a software check only. `GOWORK=off` isolates the project from a parent
+directory's Go workspace.
 
 With golangci-lint v2 installed:
 

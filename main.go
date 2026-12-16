@@ -8,7 +8,11 @@ import (
 	"machine/usb"
 	"time"
 	"unsafe"
+
+	"xmas_leds/effects"
 )
+
+var pixels effects.Strip
 
 func main() {
 	usb.Manufacturer, usb.Product = "Pimoroni", "Plasma 2040"
@@ -18,28 +22,19 @@ func main() {
 	initStrip()
 	initStatusLED()
 
-	moving := true
+	var show player
 	next := time.Now()
-	for tick := 0; ; tick = (tick + 1) % fps {
+	for tick := 0; ; tick = (tick + 1) % effects.FPS {
 		switch tick {
 		case 0:
 			rp.PWM.CH0_CC.Set(4) // dim red, 0.4% duty
-		case fps / 2:
+		case effects.FPS / 2:
 			rp.PWM.CH0_CC.Set(0)
 		}
-		if !buttonB.Get() {
-			moving = false // Holding B also stops refresh.
-		} else {
-			if !buttonA.Get() {
-				moving = true
-			}
-			if moving {
-				animate()
-			}
-			sendPixels()
-		}
+		show.render(&pixels, !buttonA.Get(), !buttonB.Get())
+		sendPixels()
 
-		next = next.Add(time.Second / fps)
+		next = next.Add(time.Second / effects.FPS)
 		if wait := time.Until(next); wait > 0 {
 			time.Sleep(wait)
 		} else {
