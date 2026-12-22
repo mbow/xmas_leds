@@ -1,6 +1,7 @@
+// Package main drives 11 selectable RGB strip effects on a Pimoroni Plasma 2040.
 package main
 
-import "xmas_leds/effects"
+import "github.com/mbow/xmas_leds/effects"
 
 // The first entry plays on boot. B advances down this list, A goes back.
 var playlist = [...]struct {
@@ -21,11 +22,13 @@ var playlist = [...]struct {
 }
 
 type player struct {
-	buttons buttons
 	index   int
 	frame   uint32
+	buttons buttons
 }
 
+// render polls the buttons, clears pixels, draws the active effect frame,
+// and advances the frame counter.
 func (p *player) render(pixels *effects.Strip, a, b bool) {
 	if step := p.buttons.sample(a, b); step != 0 {
 		p.index = (p.index + step + len(playlist)) % len(playlist)
@@ -38,33 +41,33 @@ func (p *player) render(pixels *effects.Strip, a, b bool) {
 
 type buttons struct {
 	a, b    bool
-	samples int
-	held    bool
+	isHeld  bool
+	samples uint8
 }
 
 // Require three matching samples for both press and release. Once either
 // button triggers, both must be released before another step is possible.
-func (keys *buttons) sample(a, b bool) int {
+func (bs *buttons) sample(a, b bool) int {
 	const debounce = 3
-	if a != keys.a || b != keys.b {
-		keys.a, keys.b = a, b
-		keys.samples = 0
+	if a != bs.a || b != bs.b {
+		bs.a, bs.b = a, b
+		bs.samples = 0
 	}
-	if keys.samples == debounce {
+	if bs.samples == debounce {
 		return 0
 	}
-	keys.samples++
-	if keys.samples < debounce {
+	bs.samples++
+	if bs.samples < debounce {
 		return 0
 	}
 	if !a && !b {
-		keys.held = false
+		bs.isHeld = false
 		return 0
 	}
-	if keys.held {
+	if bs.isHeld {
 		return 0
 	}
-	keys.held = true
+	bs.isHeld = true
 	switch {
 	case a && b:
 		return 0
