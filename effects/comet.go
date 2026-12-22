@@ -1,7 +1,7 @@
 package effects
 
 // PWM levels from leading edge to tail, padded for three-point interpolation.
-var cometProfile = [...]int{0, 0, 12, 49, 97, 115, 98, 82, 66, 52, 40, 28, 20, 13, 7, 3, 1, 0, 0}
+var cometProfile = [...]uint8{0, 0, 12, 49, 97, 115, 98, 82, 66, 52, 40, 28, 20, 13, 7, 3, 1, 0, 0}
 
 // Comet bounces a rainbow trail off both ends, starting with the whole tail visible.
 func Comet(pixels *Strip, frame uint32) {
@@ -25,7 +25,7 @@ func Comet(pixels *Strip, frame uint32) {
 	back := (half + offset) * (half + offset)
 	centre := scale - front - back
 	for i := range len(cometProfile) - 2 {
-		weighted := front*cometProfile[i] + centre*cometProfile[i+1] + back*cometProfile[i+2]
+		weighted := front*int(cometProfile[i]) + centre*int(cometProfile[i+1]) + back*int(cometProfile[i+2])
 		level := (weighted + scale/2) / scale
 		distance := max(0, (i-crestOffset)*unitsPerLED+offset)
 		lag := (distance*hueLagPerLED + half) / unitsPerLED

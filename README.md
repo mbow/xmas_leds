@@ -12,7 +12,7 @@ run from a single TinyGo firmware image on the Pimoroni Plasma 2040.
   <strong>192 LEDs</strong> · <strong>2 metres</strong> · <strong>120 fps target</strong> · <strong>11 effects</strong>
 </p>
 
-[Controls](#controls) · [Effects](#effects) · [Hardware](#hardware) · [Wiring](#wiring) · [Build and flash](#build-and-flash) · [Development](#development)
+[Controls](#controls) · [Effects](#effects) · [Hardware](#hardware) · [Wiring](#wiring) · [Build and flash](#build-and-flash) · [Development](#development) · [License](#license)
 
 ## Controls
 
@@ -144,14 +144,17 @@ defines the strip and colour helpers. No external Go modules are required.
    ```
 
 2. Insert `{name: "Dot", draw: effects.Dot},` into the playlist in
-   [player.go](player.go) where you want it to appear.
+   [player.go](player.go) after `Comet` (or update `TestPlaylist` in
+   [player_test.go](player_test.go) if changing the power-up effect).
 3. Run the [checks](#checks), then [build and flash](#build-and-flash).
 
 Draw just one frame per call. The player supplies the frame number at a target
-of 120 frames per second. Use `rgb(red, green, blue)` for individual colours or
-`grb(phase, level)` for the comet's colour cycle. Pixels you skip stay dark.
-Keep full-strip effects dim and avoid allocations, sleeps and hardware access
-inside effects. The firmware builds with garbage collection disabled.
+of 120 frames per second. Use `rgb(red, green, blue)` for individual colours
+(channels clamp to `0..255`) or `grb(phase, level)` for the comet's colour cycle
+(`phase` wraps modulo `10 * FPS`, `level` clamps to `0..255`). Pixels you skip
+stay dark. Keep full-strip effects dim and avoid allocations, sleeps and
+hardware access inside effects. The firmware builds with garbage collection
+disabled.
 
 ### Checks
 
@@ -159,23 +162,35 @@ Run these checks from the repository root without connecting the board.
 `GOWORK=off` isolates the project from any Go workspace in a parent directory.
 
 ```sh
-GOWORK=off go test ./...
+GOWORK=off go test -race -shuffle=on ./...
 GOWORK=off go vet ./...
 ```
 
-Tests cover button presses, wraparound, effect restarts, colour packing and
-the comet's **307,200-frame repeat cycle**. For the first 12 seconds of each
-effect, the tests check that the sum of red, green and blue averages at most
-12 per LED in each frame. This check does not measure or limit current.
+Pass `-short` to `go test` for a fast local run that checks key boundaries of
+the comet cycle instead of all 307,200 frames, or `-bench=. -benchmem` to
+measure per-frame throughput and verify zero allocations.
 
-If you have golangci-lint v2 installed, run the linter with Go 1.26.2.
+Tests cover button debouncing and wraparound, effect restarts, zero-allocation
+rendering, `rgb`/`grb`/`glow`/`noise` helpers, behavioural specs for all eleven
+effects, and the comet's **307,200-frame repeat cycle**. For the first 12
+seconds of each effect (and via `FuzzEffects`), the tests check that the sum of
+red, green and blue averages at most 12 per LED in each frame. This check does
+not measure or limit current.
+
+If you have golangci-lint v2 installed (built with a Go version matching or
+newer than your active Go toolchain), run the linter and formatter checks:
 
 ```sh
-GOWORK=off GOTOOLCHAIN=go1.26.2 golangci-lint run ./...
+GOWORK=off golangci-lint run ./...
+GOWORK=off golangci-lint fmt --diff ./...
 ```
 
 The host checks cover the player and effects. Run `./build.sh` to compile the
 hardware code, then [flash and check the board](#build-and-flash).
+
+## License
+
+Licensed under the [MIT License](LICENSE).
 
 [plasma]: https://shop.pimoroni.com/products/plasma-2040
 [strip]: https://shop.pimoroni.com/products/neon-like-rgb-led-strip-with-diffuser-neopixel-ws2812-sk6812-compatible

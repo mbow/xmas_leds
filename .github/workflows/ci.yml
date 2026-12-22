@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.26", "1.27"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go-version }}
+      - name: Test with race detector and shuffle
+        run: GOWORK=off go test -race -shuffle=on -coverpkg=./... ./...
+      - name: Vet
+        run: GOWORK=off go vet ./...
+      - name: Verify go.mod tidy
+        run: GOWORK=off go mod tidy && git diff --exit-code go.mod
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          args: --timeout=5m
+      - name: Check formatting
+        run: GOWORK=off golangci-lint fmt --diff ./...
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - name: Cache TinyGo toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/xmas_leds
+          key: tinygo-${{ runner.os }}-${{ hashFiles('build.sh') }}
+      - name: Build Plasma 2040 UF2
+        run: ./build.sh
+      - name: Verify zero heap allocations and zero soft-float in firmware
+        run: |
+          TINYGOROOT="${XDG_CACHE_HOME:-$HOME/.cache}/xmas_leds/tinygo-0.45.0"
+          allocs=$(GOWORK=off "$TINYGOROOT/bin/tinygo" build \
+            -target=pico \
+            -scheduler=none \
+            -gc=none \
+            -print-allocs=. \
+            -ldflags='-X machine/usb.Manufacturer=Pimoroni -X "machine/usb.Product=Plasma 2040"' \
+            -o /tmp/plasma2040.elf . 2>&1)
+          echo "$allocs"
+          if echo "$allocs" | grep -v "^$TINYGOROOT/" | grep -q 'object allocated on the heap'; then
+            echo "Unexpected heap allocation in -gc=none firmware" >&2
+            rm -f /tmp/plasma2040.elf
+            exit 1
+          fi
+          if nm /tmp/plasma2040.elf | grep -E '(__aeabi_f|__aeabi_d|runtime\.alloc)'; then
+            echo "Unexpected soft-float or runtime.alloc symbol in firmware" >&2
+            rm -f /tmp/plasma2040.elf
+            exit 1
+          fi
+          rm -f /tmp/plasma2040.elf

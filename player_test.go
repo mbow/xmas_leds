@@ -1,51 +1,112 @@
 package main
 
 import (
+	"math"
 	"testing"
 
-	"xmas_leds/effects"
+	"github.com/mbow/xmas_leds/effects"
 )
 
 func TestButtonNavigation(t *testing.T) {
 	t.Parallel()
-	var p player
-	var pixels effects.Strip
-	check := func(a, b bool, want int) {
-		t.Helper()
-		p.render(&pixels, a, b)
-		if p.index != want {
-			t.Fatalf("selected effect %d, want %d", p.index, want)
-		}
+
+	type step struct {
+		a, b  bool
+		count int
+		want  int
 	}
-	check(false, false, 0)
-	// Contact bounce, then a long press. Only one step should register.
-	check(true, false, 0)
-	check(false, false, 0)
-	check(true, false, 0)
-	check(true, false, 0)
 	last := len(playlist) - 1
-	for range effects.FPS {
-		check(true, false, last)
-	}
-	check(false, false, last)
-	check(true, false, last)
-	for range 3 {
-		check(false, false, last)
+
+	tests := []struct {
+		name  string
+		steps []step
+	}{
+		{
+			name: "bounce and long press registers once",
+			steps: []step{
+				{a: false, b: false, count: 1, want: 0},
+				{a: true, b: false, count: 1, want: 0},
+				{a: false, b: false, count: 1, want: 0},
+				{a: true, b: false, count: 2, want: 0},
+				{a: true, b: false, count: effects.FPS, want: last},
+				{a: false, b: false, count: 1, want: last},
+				{a: true, b: false, count: 1, want: last},
+				{a: false, b: false, count: 3, want: last},
+			},
+		},
+		{
+			name: "two-sample release bounce does not clear held state",
+			steps: []step{
+				{a: false, b: true, count: 2, want: 0},
+				{a: false, b: true, count: 1, want: 1},
+				{a: false, b: false, count: 2, want: 1},
+				{a: false, b: true, count: 5, want: 1},
+				{a: false, b: false, count: 3, want: 1},
+				{a: false, b: true, count: 2, want: 1},
+				{a: false, b: true, count: 1, want: 2},
+			},
+		},
+		{
+			name: "simultaneous press and staggered release leaves selection unchanged",
+			steps: []step{
+				{a: true, b: true, count: 5, want: 0},
+				{a: false, b: true, count: 5, want: 0},
+				{a: false, b: false, count: 3, want: 0},
+				{a: false, b: true, count: 2, want: 0},
+				{a: false, b: true, count: 1, want: 1},
+			},
+		},
+		{
+			name: "rolling from a through both to b stays held until full release",
+			steps: []step{
+				{a: true, b: false, count: 2, want: 0},
+				{a: true, b: false, count: 1, want: last},
+				{a: true, b: true, count: 3, want: last},
+				{a: false, b: true, count: 5, want: last},
+				{a: false, b: false, count: 3, want: last},
+				{a: false, b: true, count: 2, want: last},
+				{a: false, b: true, count: 1, want: 0},
+			},
+		},
+		{
+			name: "two samples of a followed by both leaves selection unchanged",
+			steps: []step{
+				{a: true, b: false, count: 2, want: 0},
+				{a: true, b: true, count: 3, want: 0},
+				{a: false, b: false, count: 3, want: 0},
+			},
+		},
 	}
 
-	// Releasing two buttons at different times must not select an effect.
-	for range 5 {
-		check(true, true, last)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var p player
+			var pixels effects.Strip
+			for _, s := range tt.steps {
+				for range s.count {
+					p.render(&pixels, s.a, s.b)
+					if p.index != s.want {
+						t.Fatalf("selected effect %d, want %d", p.index, s.want)
+					}
+				}
+			}
+		})
 	}
-	for range 5 {
-		check(false, true, last)
+}
+
+func TestPlayerFrameWraparound(t *testing.T) {
+	t.Parallel()
+	var pixels effects.Strip
+	p := player{frame: math.MaxUint32}
+	p.render(&pixels, false, false)
+	if p.frame != 0 {
+		t.Fatalf("frame after MaxUint32 = %d, want 0", p.frame)
 	}
-	for range 3 {
-		check(false, false, last)
+	p.render(&pixels, false, false)
+	if p.frame != 1 {
+		t.Fatalf("frame after wraparound = %d, want 1", p.frame)
 	}
-	check(false, true, last)
-	check(false, true, last)
-	check(false, true, 0)
 }
 
 func TestPlaylist(t *testing.T) {
@@ -64,11 +125,11 @@ func TestPlaylist(t *testing.T) {
 			for range 3 {
 				p.render(&pixels, step < 0, step > 0)
 			}
-			want := (len(playlist) + i*step) % len(playlist)
-			var expected effects.Strip
-			playlist[want].draw(&expected, 0)
-			if p.index != want || pixels != expected {
-				t.Fatalf("expected a clean first frame of %s", playlist[want].name)
+			wantIndex := (len(playlist) + i*step) % len(playlist)
+			var wantPixels effects.Strip
+			playlist[wantIndex].draw(&wantPixels, 0)
+			if p.index != wantIndex || pixels != wantPixels {
+				t.Fatalf("expected a clean first frame of %s", playlist[wantIndex].name)
 			}
 			for range 3 {
 				p.render(&pixels, false, false)
@@ -78,6 +139,7 @@ func TestPlaylist(t *testing.T) {
 }
 
 func TestEffects(t *testing.T) {
+	t.Parallel()
 	for i, effect := range playlist {
 		t.Run(effect.name, func(t *testing.T) {
 			t.Parallel()
@@ -96,10 +158,10 @@ func TestEffects(t *testing.T) {
 				changed = changed || pixels != first
 				var total int
 				for j, pixel := range pixels {
-					if byte(pixel) != 0 {
+					if pixel&0xff != 0 {
 						t.Fatalf("frame %d, LED %d has nonzero padding", frame, j)
 					}
-					total += int(byte(pixel>>24)) + int(byte(pixel>>16)) + int(byte(pixel>>8))
+					total += int((pixel>>24)&0xff) + int((pixel>>16)&0xff) + int((pixel>>8)&0xff)
 				}
 				// Check the examples' brightness budget, not an electrical current measurement.
 				if total == 0 || total > 12*len(pixels) {
@@ -111,4 +173,49 @@ func TestEffects(t *testing.T) {
 			}
 		})
 	}
+}
+
+//nolint:paralleltest // testing.AllocsPerRun reads global MemStats and must not overlap concurrent tests
+func TestRenderZeroAllocs(t *testing.T) {
+	var pixels effects.Strip
+	for i, effect := range playlist {
+		p := player{index: i}
+		allocs := testing.AllocsPerRun(100, func() {
+			p.render(&pixels, false, false)
+		})
+		if allocs != 0 {
+			t.Errorf("%s allocated %.1f times per frame, want 0", effect.name, allocs)
+		}
+	}
+}
+
+func FuzzEffects(f *testing.F) {
+	for _, seed := range []uint32{
+		0,
+		1,
+		effects.FPS,
+		10 * effects.FPS,
+		307_200,
+		math.MaxUint32 - 1,
+		math.MaxUint32,
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, frame uint32) {
+		var pixels effects.Strip
+		for _, effect := range playlist {
+			clear(pixels[:])
+			effect.draw(&pixels, frame)
+			var total int
+			for i, pixel := range pixels {
+				if pixel&0xff != 0 {
+					t.Fatalf("%s frame %d LED %d has nonzero padding %#08x", effect.name, frame, i, pixel)
+				}
+				total += int((pixel>>24)&0xff) + int((pixel>>16)&0xff) + int((pixel>>8)&0xff)
+			}
+			if total == 0 || total > 12*len(pixels) {
+				t.Fatalf("%s frame %d has unexpected total brightness %d", effect.name, frame, total)
+			}
+		}
+	})
 }
